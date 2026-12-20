@@ -204,9 +204,22 @@ function renderTeams() {
 }
 
 function renderPlayers() {
-  const query = search('jugadores');
-  const players = data.jugadores.filter(j => normalized(`${j.nombre} ${nameOf(j.equipo)} ${j.numero}`).includes(query));
-  $('#count-jugadores').textContent = data.jugadores.length;
+  const query = search('jugadores');const teamFilter = $('#player-team-filter');
+const selected = teamFilter.value;
+
+teamFilter.innerHTML = '<option value="">Todos los equipos</option>' +
+  data.equipos.map(t =>
+    `<option value="${esc(t.id)}">${esc(t.nombre)}</option>`
+  ).join('');
+
+teamFilter.value = data.equipos.some(t => t.id === selected) ? selected : '';
+teamFilter.onchange = renderPlayers;
+
+const players = data.jugadores.filter(j =>
+  (!teamFilter.value || j.equipo === teamFilter.value) &&
+  normalized(`${j.nombre} ${nameOf(j.equipo)} ${j.numero}`).includes(query)
+);
+  $('#count-jugadores').textContent = players.length;
   $('#list-jugadores').innerHTML = table(['Jugador','Dorsal','Equipo','Acciones'],players.length ? players.map(j =>
     `<tr><td><strong>${esc(j.nombre)}</strong></td><td><span class="score">#${esc(j.numero)}</span></td><td>${teamCell(j.equipo)}</td><td><button class="action-btn" data-edit="jugador" data-id="${esc(j.id)}">Editar</button><button class="action-btn danger" data-delete="jugador" data-id="${esc(j.id)}">Eliminar</button></td></tr>`).join('') : empty(4,'No hay jugadores que mostrar.'));
 }
