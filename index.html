@@ -23,6 +23,10 @@ footer{border-top:1px solid #deded6;margin-top:20px;padding:33px 0 41px;display:
 @media(max-width:850px){.site-header{flex-wrap:wrap;padding:19px 0}.nav-links{order:3;width:100%;justify-content:space-between;overflow:auto;gap:13px}.header-cta{margin-left:auto}.hero-grid{grid-template-columns:1fr}.hero-photo{height:405px}.feature-card{height:auto;min-height:285px}.versus-block{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center}.versus-block .club-logo{margin:auto}.versus-block strong{font-size:18px}.versus-block>span{display:none}.versus-label{grid-column:2;grid-row:1/3}.feature-bottom{margin-top:15px}.stats-grid{grid-template-columns:repeat(2,1fr)}.highlight-panel{display:block}.highlight-photo{height:180px;min-height:0}}
 @media(max-width:570px){.shell{width:calc(100% - 24px)}.announcement{display:none}.site-header{gap:15px}.brand-type{font-size:23px}.brand-ball{width:38px;height:38px;font-size:22px}.header-cta{padding:11px}.nav-links{justify-content:flex-start;gap:19px}.nav-link{font-size:11px}.page-intro{display:block;margin-top:25px}.page-intro h1{font-size:30px}.date-wrap{margin-top:18px}.hero-photo{height:400px}.hero-text{left:20px;bottom:22px;right:16px}.hero-text h2{font-size:54px}.hero-text p{font-size:11px}.photo-label{display:none}.hero-edge{display:none}.feature-card{padding:18px}.marquee-strip{gap:20px;justify-content:flex-start;font-size:8px;margin:14px 0 25px}.section-heading h3{font-size:26px}.section-hint{display:none}.stats-grid{gap:9px}.stat-card{padding:14px;min-height:137px}.stat-card>p{font-size:8px}.stat-value strong{font-size:39px}.stat-value small{font-size:8px}.panel,.panel-full{padding:16px}.panel-heading h3{font-size:23px}.panel-heading{align-items:flex-start}.outline-link{padding:8px;white-space:normal}.highlight-panel{padding:0}.form-grid{grid-template-columns:1fr;padding:13px}.table-toolbar{display:block}.table-toolbar h4{margin-bottom:12px}.search-input{max-width:none}.filters{display:grid;grid-template-columns:1fr}.filters select{width:100%}.backup-grid{grid-template-columns:1fr}.demo-reset{display:block}.demo-reset .btn{margin-top:15px}.footer-note{display:none}footer{flex-wrap:wrap}}
 
+#player-team-filter { width: 230px; max-width: 100%; }
+
+.match-date-filters { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin: 16px 0; } .match-date-filters label { display: grid; gap: 4px; font-size: 12px; } .match-date-filters input { width: 170px; } #match-date-error { color: #b91c1c; }
+
 </style>
   <script type="module">
 // TRIPLE DOBLE: demo para GitHub Pages, datos separados por navegador.
@@ -231,9 +235,22 @@ function renderTeams() {
 }
 
 function renderPlayers() {
-  const query = search('jugadores');
-  const players = data.jugadores.filter(j => normalized(`${j.nombre} ${nameOf(j.equipo)} ${j.numero}`).includes(query));
-  $('#count-jugadores').textContent = data.jugadores.length;
+  const query = search('jugadores');const teamFilter = $('#player-team-filter');
+const selected = teamFilter.value;
+
+teamFilter.innerHTML = '<option value="">Todos los equipos</option>' +
+  data.equipos.map(t =>
+    `<option value="${esc(t.id)}">${esc(t.nombre)}</option>`
+  ).join('');
+
+teamFilter.value = data.equipos.some(t => t.id === selected) ? selected : '';
+teamFilter.onchange = renderPlayers;
+
+const players = data.jugadores.filter(j =>
+  (!teamFilter.value || j.equipo === teamFilter.value) &&
+  normalized(`${j.nombre} ${nameOf(j.equipo)} ${j.numero}`).includes(query)
+);
+  $('#count-jugadores').textContent = players.length;
   $('#list-jugadores').innerHTML = table(['Jugador','Dorsal','Equipo','Acciones'],players.length ? players.map(j =>
     `<tr><td><strong>${esc(j.nombre)}</strong></td><td><span class="score">#${esc(j.numero)}</span></td><td>${teamCell(j.equipo)}</td><td><button class="action-btn" data-edit="jugador" data-id="${esc(j.id)}">Editar</button><button class="action-btn danger" data-delete="jugador" data-id="${esc(j.id)}">Eliminar</button></td></tr>`).join('') : empty(4,'No hay jugadores que mostrar.'));
 }
@@ -246,8 +263,18 @@ function matchRow(p, home = false) {
 function renderMatches() {
   const query = search('partidos'), filter = $('#match-filter').value;
   const all = sortByDate(data.partidos);
-  const matches = all.filter(p => (filter === 'todos' || p.estado === filter) && normalized(`${nameOf(p.local)} ${nameOf(p.visitante)} ${p.fecha}`).includes(query));
-  $('#count-partidos').textContent = data.partidos.length;
+  const from = $('#match-date-from');
+  const to = $('#match-date-to');
+  from.onchange = to.onchange = renderMatches;
+  $('#clear-match-dates').onclick = () => {
+    from.value = '';
+    to.value = '';
+    renderMatches();
+  };
+  const invalid = from.value && to.value && from.value > to.value;
+  $('#match-date-error').textContent = invalid ? 'El rango de fechas no es valido.' : '';
+  const matches = all.filter(p => !invalid && (!from.value || p.fecha >= from.value) && (!to.value || p.fecha <= to.value) && (filter === 'todos' || p.estado === filter) && normalized(`${nameOf(p.local)} ${nameOf(p.visitante)} ${p.fecha}`).includes(query));
+  $('#count-partidos').textContent = matches.length;
   $('#list-partidos').innerHTML = table(['Fecha','Local','Marcador','Visitante','Estado','Acciones'],matches.length ? matches.map(p => matchRow(p)).join('') : empty(6,'No hay partidos con ese filtro.'));
   const upcoming = all.filter(p => p.estado === 'programado').slice(0,4);
   $('#home-matches').innerHTML = table(['Fecha','Local','Marcador','Visitante','Estado'],upcoming.length ? upcoming.map(p => matchRow(p,true)).join('') : empty(5,'Programa un partido para verlo aquí.'));
@@ -407,6 +434,41 @@ async function start() {
 }
 start();
 
+const csvBtn = document.createElement('button');
+csvBtn.textContent = 'Exportar CSV';
+csvBtn.className = 'action-btn';
+csvBtn.type = 'button';
+
+document.querySelector('#list-posiciones').before(csvBtn);
+
+csvBtn.addEventListener('click', () => {
+  const rows = [
+    ['Posición', 'Equipo', 'PJ', 'PG', 'PP', 'PF', 'PC', 'DIF'],
+    ...standings().map((t, i) => [
+      i + 1, t.nombre, t.pj, t.pg, t.pp,
+      t.pf, t.pc, t.pf - t.pc
+    ])
+  ];
+
+  const csv = rows.map(row => row.map(value => {
+    let text = String(value);
+    if (typeof value === 'string' && /^\s*[=+@-]/.test(text)) {
+      text = "'" + text;
+    }
+    return '"' + text.replace(/"/g, '""') + '"';
+  }).join(',')).join('\r\n');
+
+  const file = new Blob(['\uFEFF', csv], {
+    type: 'text/csv;charset=utf-8'
+  });
+
+  const url = URL.createObjectURL(file);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'tabla-posiciones.csv';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
 </script>
 </head>
 <body>
@@ -451,9 +513,9 @@ start();
 
     <section id="view-equipos" class="view hidden"><section class="panel panel-full"><div class="panel-heading"><div><p class="section-kicker">01 / ADMINISTRACIÓN DE CLUBES</p><h3>Los protagonistas del torneo</h3><p>Crea equipos, modifica datos y revisa los registros.</p></div><span class="section-stamp">CLUBES</span></div><form id="form-equipo" class="form-grid"><label>Nombre del equipo<input name="nombre" required minlength="2" maxlength="60" placeholder="Ej. Cóndores Abancay"></label><label>Entrenador<input name="entrenador" maxlength="60" placeholder="Nombre del entrenador"></label><label>Ciudad<input name="ciudad" maxlength="60" placeholder="Ej. Abancay"></label><button class="btn btn-primary form-button">＋ Registrar equipo</button></form><div class="table-toolbar"><h4>Equipos participantes <span id="count-equipos" class="count">0</span></h4><input class="search-input" data-search="equipos" placeholder="⌕ Buscar club o ciudad" aria-label="Buscar equipos"></div><div id="list-equipos" class="table-wrap"></div></section></section>
 
-    <section id="view-jugadores" class="view hidden"><section class="panel panel-full"><div class="panel-heading"><div><p class="section-kicker">02 / GESTIÓN DE PLANTILLAS</p><h3>Jugadores de la liga</h3><p>Registra nombres, camisetas y clubes.</p></div><span class="section-stamp">ATLETAS</span></div><form id="form-jugador" class="form-grid"><label>Nombre del jugador<input name="nombre" required minlength="2" maxlength="80" placeholder="Nombre completo"></label><label>Número de camiseta<input name="numero" type="number" required min="0" max="99" placeholder="Ej. 23"></label><label>Equipo<select name="equipo" id="jugador-equipo" required></select></label><button class="btn btn-primary form-button">＋ Añadir jugador</button></form><div class="table-toolbar"><h4>Plantilla general <span id="count-jugadores" class="count">0</span></h4><input class="search-input" data-search="jugadores" placeholder="⌕ Buscar jugador o equipo" aria-label="Buscar jugadores"></div><div id="list-jugadores" class="table-wrap"></div></section></section>
+    <section id="view-jugadores" class="view hidden"><section class="panel panel-full"><div class="panel-heading"><div><p class="section-kicker">02 / GESTIÓN DE PLANTILLAS</p><h3>Jugadores de la liga</h3><p>Registra nombres, camisetas y clubes.</p></div><span class="section-stamp">ATLETAS</span></div><form id="form-jugador" class="form-grid"><label>Nombre del jugador<input name="nombre" required minlength="2" maxlength="80" placeholder="Nombre completo"></label><label>Número de camiseta<input name="numero" type="number" required min="0" max="99" placeholder="Ej. 23"></label><label>Equipo<select name="equipo" id="jugador-equipo" required></select></label><button class="btn btn-primary form-button">＋ Añadir jugador</button></form><div class="table-toolbar"><h4>Plantilla general <span id="count-jugadores" class="count">0</span></h4><select id="player-team-filter" aria-label="Filtrar por equipo"><option value="">Todos los equipos</option></select><input class="search-input" data-search="jugadores" placeholder="⌕ Buscar jugador o equipo" aria-label="Buscar jugadores"></div><div id="list-jugadores" class="table-wrap"></div></section></section>
 
-    <section id="view-partidos" class="view hidden"><section class="panel panel-full"><div class="panel-heading"><div><p class="section-kicker">03 / CENTRO DE PARTIDOS</p><h3>Resultados y calendario</h3><p>Programa encuentros, registra marcadores y sigue la competencia.</p></div><span class="section-stamp">PARTIDOS</span></div><form id="form-partido" class="form-grid"><label>Equipo local<select name="local" id="partido-local" required></select></label><label>Equipo visitante<select name="visitante" id="partido-visitante" required></select></label><label>Fecha del partido<input type="date" name="fecha" id="partido-fecha" required></label><button class="btn btn-primary form-button">＋ Programar partido</button></form><div class="table-toolbar"><h4>Todos los encuentros <span id="count-partidos" class="count">0</span></h4><div class="filters"><select id="match-filter" aria-label="Filtrar partidos"><option value="todos">Todos los estados</option><option value="programado">Programados</option><option value="finalizado">Finalizados</option></select><input class="search-input" data-search="partidos" placeholder="⌕ Buscar equipos" aria-label="Buscar partidos"></div></div><div id="list-partidos" class="table-wrap"></div></section></section>
+    <section id="view-partidos" class="view hidden"><section class="panel panel-full"><div class="panel-heading"><div><p class="section-kicker">03 / CENTRO DE PARTIDOS</p><h3>Resultados y calendario</h3><p>Programa encuentros, registra marcadores y sigue la competencia.</p></div><span class="section-stamp">PARTIDOS</span></div><form id="form-partido" class="form-grid"><label>Equipo local<select name="local" id="partido-local" required></select></label><label>Equipo visitante<select name="visitante" id="partido-visitante" required></select></label><label>Fecha del partido<input type="date" name="fecha" id="partido-fecha" required></label><button class="btn btn-primary form-button">＋ Programar partido</button></form><div class="match-date-filters"><label>Desde<input type="date" id="match-date-from"></label><label>Hasta<input type="date" id="match-date-to"></label><button type="button" class="action-btn" id="clear-match-dates">Quitar filtro de fechas</button><span id="match-date-error" role="status"></span></div><div class="table-toolbar"><h4>Todos los encuentros <span id="count-partidos" class="count">0</span></h4><div class="filters"><select id="match-filter" aria-label="Filtrar partidos"><option value="todos">Todos los estados</option><option value="programado">Programados</option><option value="finalizado">Finalizados</option></select><input class="search-input" data-search="partidos" placeholder="⌕ Buscar equipos" aria-label="Buscar partidos"></div></div><div id="list-partidos" class="table-wrap"></div></section></section>
 
     <section id="view-posiciones" class="view hidden"><section class="panel panel-full"><div class="panel-heading"><div><p class="section-kicker">04 / LA LUCHA POR EL TÍTULO</p><h3>Tabla de posiciones</h3><p>La clasificación se calcula automáticamente con los marcadores finales.</p></div><span class="section-stamp">RANKING</span></div><div class="ranking-banner"><span>🏆</span><div><strong>EL CAMINO HACIA EL CAMPEONATO</strong><small>VICTORIAS · DIFERENCIA DE PUNTOS · PUNTOS A FAVOR</small></div></div><div id="list-posiciones" class="table-wrap"></div><p class="footnote">PJ: jugados · PG: ganados · PP: perdidos · PF: puntos a favor · PC: puntos en contra · DIF: diferencia.</p></section></section>
 

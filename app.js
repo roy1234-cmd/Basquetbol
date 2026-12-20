@@ -204,9 +204,22 @@ function renderTeams() {
 }
 
 function renderPlayers() {
-  const query = search('jugadores');
-  const players = data.jugadores.filter(j => normalized(`${j.nombre} ${nameOf(j.equipo)} ${j.numero}`).includes(query));
-  $('#count-jugadores').textContent = data.jugadores.length;
+  const query = search('jugadores');const teamFilter = $('#player-team-filter');
+const selected = teamFilter.value;
+
+teamFilter.innerHTML = '<option value="">Todos los equipos</option>' +
+  data.equipos.map(t =>
+    `<option value="${esc(t.id)}">${esc(t.nombre)}</option>`
+  ).join('');
+
+teamFilter.value = data.equipos.some(t => t.id === selected) ? selected : '';
+teamFilter.onchange = renderPlayers;
+
+const players = data.jugadores.filter(j =>
+  (!teamFilter.value || j.equipo === teamFilter.value) &&
+  normalized(`${j.nombre} ${nameOf(j.equipo)} ${j.numero}`).includes(query)
+);
+  $('#count-jugadores').textContent = players.length;
   $('#list-jugadores').innerHTML = table(['Jugador','Dorsal','Equipo','Acciones'],players.length ? players.map(j =>
     `<tr><td><strong>${esc(j.nombre)}</strong></td><td><span class="score">#${esc(j.numero)}</span></td><td>${teamCell(j.equipo)}</td><td><button class="action-btn" data-edit="jugador" data-id="${esc(j.id)}">Editar</button><button class="action-btn danger" data-delete="jugador" data-id="${esc(j.id)}">Eliminar</button></td></tr>`).join('') : empty(4,'No hay jugadores que mostrar.'));
 }
@@ -219,8 +232,18 @@ function matchRow(p, home = false) {
 function renderMatches() {
   const query = search('partidos'), filter = $('#match-filter').value;
   const all = sortByDate(data.partidos);
-  const matches = all.filter(p => (filter === 'todos' || p.estado === filter) && normalized(`${nameOf(p.local)} ${nameOf(p.visitante)} ${p.fecha}`).includes(query));
-  $('#count-partidos').textContent = data.partidos.length;
+  const from = $('#match-date-from');
+  const to = $('#match-date-to');
+  from.onchange = to.onchange = renderMatches;
+  $('#clear-match-dates').onclick = () => {
+    from.value = '';
+    to.value = '';
+    renderMatches();
+  };
+  const invalid = from.value && to.value && from.value > to.value;
+  $('#match-date-error').textContent = invalid ? 'El rango de fechas no es valido.' : '';
+  const matches = all.filter(p => !invalid && (!from.value || p.fecha >= from.value) && (!to.value || p.fecha <= to.value) && (filter === 'todos' || p.estado === filter) && normalized(`${nameOf(p.local)} ${nameOf(p.visitante)} ${p.fecha}`).includes(query));
+  $('#count-partidos').textContent = matches.length;
   $('#list-partidos').innerHTML = table(['Fecha','Local','Marcador','Visitante','Estado','Acciones'],matches.length ? matches.map(p => matchRow(p)).join('') : empty(6,'No hay partidos con ese filtro.'));
   const upcoming = all.filter(p => p.estado === 'programado').slice(0,4);
   $('#home-matches').innerHTML = table(['Fecha','Local','Marcador','Visitante','Estado'],upcoming.length ? upcoming.map(p => matchRow(p,true)).join('') : empty(5,'Programa un partido para verlo aquí.'));
@@ -379,3 +402,39 @@ async function start() {
   try {data = await api('estado'); render();} catch (e) {toast(e.message,true);}
 }
 start();
+
+const csvBtn = document.createElement('button');
+csvBtn.textContent = 'Exportar CSV';
+csvBtn.className = 'action-btn';
+csvBtn.type = 'button';
+
+document.querySelector('#list-posiciones').before(csvBtn);
+
+csvBtn.addEventListener('click', () => {
+  const rows = [
+    ['Posición', 'Equipo', 'PJ', 'PG', 'PP', 'PF', 'PC', 'DIF'],
+    ...standings().map((t, i) => [
+      i + 1, t.nombre, t.pj, t.pg, t.pp,
+      t.pf, t.pc, t.pf - t.pc
+    ])
+  ];
+
+  const csv = rows.map(row => row.map(value => {
+    let text = String(value);
+    if (typeof value === 'string' && /^\s*[=+@-]/.test(text)) {
+      text = "'" + text;
+    }
+    return '"' + text.replace(/"/g, '""') + '"';
+  }).join(',')).join('\r\n');
+
+  const file = new Blob(['\uFEFF', csv], {
+    type: 'text/csv;charset=utf-8'
+  });
+
+  const url = URL.createObjectURL(file);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'tabla-posiciones.csv';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
