@@ -6,10 +6,10 @@ const values = new Map();
 const context = vm.createContext({
   console,
   localStorage: {getItem:key=>values.get(key)||null, setItem:(key,value)=>values.set(key,value)},
-  document: {querySelector:()=>null, querySelectorAll:()=>[]},
+  document: {querySelector:s=>s==="#list-posiciones"?{before(){}}:null, querySelectorAll:()=>[], createElement:()=>({addEventListener(){}})},
   setTimeout,clearTimeout,
 });
-const js = fs.readFileSync(__dirname+'/app.js','utf8').replace(/\bstart\(\);\s*$/,'');
+const js = fs.readFileSync(__dirname+'/app.js','utf8').replace(/^start\(\);[ \t]*\r?$/m,'');
 vm.runInContext(js,context);
 const call = command => vm.runInContext(command,context);
 
