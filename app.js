@@ -232,8 +232,18 @@ function matchRow(p, home = false) {
 function renderMatches() {
   const query = search('partidos'), filter = $('#match-filter').value;
   const all = sortByDate(data.partidos);
-  const matches = all.filter(p => (filter === 'todos' || p.estado === filter) && normalized(`${nameOf(p.local)} ${nameOf(p.visitante)} ${p.fecha}`).includes(query));
-  $('#count-partidos').textContent = data.partidos.length;
+  const from = $('#match-date-from');
+  const to = $('#match-date-to');
+  from.onchange = to.onchange = renderMatches;
+  $('#clear-match-dates').onclick = () => {
+    from.value = '';
+    to.value = '';
+    renderMatches();
+  };
+  const invalid = from.value && to.value && from.value > to.value;
+  $('#match-date-error').textContent = invalid ? 'El rango de fechas no es valido.' : '';
+  const matches = all.filter(p => !invalid && (!from.value || p.fecha >= from.value) && (!to.value || p.fecha <= to.value) && (filter === 'todos' || p.estado === filter) && normalized(`${nameOf(p.local)} ${nameOf(p.visitante)} ${p.fecha}`).includes(query));
+  $('#count-partidos').textContent = matches.length;
   $('#list-partidos').innerHTML = table(['Fecha','Local','Marcador','Visitante','Estado','Acciones'],matches.length ? matches.map(p => matchRow(p)).join('') : empty(6,'No hay partidos con ese filtro.'));
   const upcoming = all.filter(p => p.estado === 'programado').slice(0,4);
   $('#home-matches').innerHTML = table(['Fecha','Local','Marcador','Visitante','Estado'],upcoming.length ? upcoming.map(p => matchRow(p,true)).join('') : empty(5,'Programa un partido para verlo aquí.'));
